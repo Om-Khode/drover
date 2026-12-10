@@ -17,9 +17,8 @@
  *
  * ## Why an alarm as well as the socket
  *
- * An open WebSocket resets the idle timer on every message, so a live
- * connection keeps the worker awake by itself. The alarm covers the opposite
- * case: the socket is *down*, so nothing is arriving to reset anything, and the
+ * A live connection keeps itself awake through the keepalive in
+ * `ws_client.js`. The alarm covers the opposite case: the socket is *down*, so nothing is arriving to reset anything, and the
  * worker sleeps. `setTimeout` does not survive eviction — the pending reconnect
  * dies with the worker and nothing ever wakes it. An alarm does survive, and
  * re-entering this file re-runs `client.connect()` below.
@@ -58,6 +57,8 @@ const client = createClient({
   getDomQueryDigest: domQueryDigest,
   browserName: detectBrowser(),
   extensionVersion: browser.runtime.getManifest().version,
+  // Any cheap extension API call; the result is not used.
+  keepAwake: () => browser.runtime.getPlatformInfo(),
   onFrame: (frame) => {
     if (frame?.type !== FRAME.REQUEST) return;
     // `dispatch` never rejects, so this promise always settles into a frame.

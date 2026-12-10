@@ -20,6 +20,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { createClient, nextDelay, BACKOFF, KEEPALIVE_MS } from "../src/background/ws_client.js";
 import { FRAME, ERR, PROTOCOL_VERSION } from "../src/shared/protocol.js";
@@ -474,4 +475,50 @@ test("connect() while already open does not open a second socket", async () => {
   client.connect();
   await settle();
   assert.equal(sockets.length, 1, "a duplicate socket was opened");
+});
+// Gecko does not count socket traffic as activity, so the ping alone does not
+// keep the background context loaded. An extension API call does.
+
+async function openClient(overrides) {
+  const made = makeClient(overrides);
+  made.client.connect();
+  await settle();
+  made.sockets[0].accept();
+  await settle();
+  made.sockets[0].deliver({ type: FRAME.WELCOME });
+  await settle();
+  return made;
+}
+
+test("every keepalive asks the host to stay awake", async () => {
+  let calls = 0;
+  const { timers } = await openClient({ keepAwake: async () => { calls += 1; } });
+
+  assert.equal(calls, 0);
+  timers.fireLast();
+  await settle();
+  timers.fireLast();
+  await settle();
+  assert.equal(calls, 2);
+});
+
+test("a keepAwake that fails does not stop the pings", async () => {
+  for (const keepAwake of [
+    () => { throw new Error("sync"); },
+    async () => { throw new Error("async"); },
+  ]) {
+    const { sockets, timers } = await openClient({ keepAwake });
+    const before = timers.scheduled.length;
+    timers.fireLast();
+    await settle();
+    assert.equal(sockets[0].sent.at(-1).type, FRAME.PING);
+    assert.ok(timers.scheduled.length > before, "the keepalive did not re-arm");
+  }
+});
+
+test("the extension supplies keepAwake as an extension API call", () => {
+  const source = readFileSync(
+    new URL("../src/background/index.js", import.meta.url), "utf8",
+  );
+  assert.match(source, /keepAwake:\s*\(\)\s*=>\s*browser\.runtime\./);
 });
