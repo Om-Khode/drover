@@ -61,9 +61,10 @@ export const BACKOFF = {
 /**
  * How often to send a keepalive while the socket is open.
  *
- * An open socket does not keep an MV3 background context alive on its own --
- * only *traffic* resets the idle timer, and a connection nobody is talking over
- * is idle by definition. Observed the result directly: connect, then
+ * An open socket does not keep an MV3 background context alive on its own. In
+ * Chromium, traffic resets the idle timer. Gecko does not appear to count it,
+ * which is why each tick also calls `keepAwake` -- an extension API call.
+ * Without a ping, the result was observed directly: connect, then
  * `disconnected` roughly every thirty to sixty seconds, then a reconnect on the
  * one-minute alarm. Functional, and it left a window every minute where the
  * browser was unreachable and a tab command would have failed for no reason the
@@ -94,6 +95,7 @@ export function createClient({
   extensionVersion,
   onFrame,
   onStateChange,
+  keepAwake,
   deps = {},
 }) {
   const WS = deps.WebSocket ?? globalThis.WebSocket;
@@ -137,6 +139,8 @@ export function createClient({
         // The socket is going away; `onclose` handles it.
         return;
       }
+      // Never awaited: the next ping must not depend on this settling.
+      void (async () => keepAwake?.())().catch(() => {});
       scheduleKeepalive();
     }, KEEPALIVE_MS);
   }
