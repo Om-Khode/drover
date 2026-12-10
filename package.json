@@ -1,6 +1,6 @@
 {
   "name": "drover",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Drive the browser you already have open, from a local program, over a WebSocket.",
   "type": "module",

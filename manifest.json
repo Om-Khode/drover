@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Drover",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Drive this browser from a local program over a WebSocket. Primitives only - no model, no autonomy.",
   "homepage_url": "https://github.com/Om-Khode/drover",
   "icons": {
